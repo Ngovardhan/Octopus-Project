@@ -26,6 +26,7 @@ stages:
     steps:
 
       # ---- Use .NET SDK (adjust for your tech stack) ----
+      - checkout: self
       - task: UseDotNet@2
         displayName: "Install .NET SDK"
         inputs:
