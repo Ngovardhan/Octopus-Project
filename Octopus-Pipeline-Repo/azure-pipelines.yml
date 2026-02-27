@@ -1,0 +1,106 @@
+trigger:
+  branches:
+    include:
+      - main
+
+# Pipeline variables — fully customized for your setup
+variables:
+  octoServiceConnection: 'ADO-Octopus'         # Your service connection name
+  octoProject: 'Octopus-Project'               # Your Octopus project name
+  octoEnvironmentDev: 'Dev'                    # Target environment for deployment
+  packageId: 'MyWebApp'                        # Your packageId
+
+pool:
+   name: 'azureagent' 
+
+stages:
+
+# ============================================================
+# CI Stage → Build → Publish → Pack → Push to Octopus
+# ============================================================
+- stage: CI
+  displayName: "Build, Pack & Push to Octopus"
+  jobs:
+  - job: BuildAndPush
+    displayName: "Build and Push Package"
+    steps:
+
+      # ---- Use .NET SDK (adjust for your tech stack) ----
+      - task: UseDotNet@2
+        displayName: "Install .NET SDK"
+        inputs:
+          packageType: 'sdk'
+          version: '8.x'
+
+      - task: DotNetCoreCLI@2
+        displayName: "Restore"
+        inputs:
+          command: 'restore'
+          projects: '**/*.csproj'
+
+      - task: DotNetCoreCLI@2
+        displayName: "Build"
+        inputs:
+          command: 'build'
+          projects: '**/*.csproj'
+          arguments: '--configuration Release'
+
+      - task: DotNetCoreCLI@2
+        displayName: "Publish Web App"
+        inputs:
+          command: 'publish'
+          publishWebProjects: true
+          arguments: '--configuration Release --output $(Build.ArtifactStagingDirectory)'
+          zipAfterPublish: false
+
+      # ---------------------------
+      # PACK for Octopus
+      # Provided by Octopus ADO extension
+      # ---------------------------
+      - task: OctopusPack@4
+        displayName: "Create Octopus Package"
+        inputs:
+          packageId: '$(packageId)'                     # = MyWebApp
+          sourcePath: '$(Build.ArtifactStagingDirectory)'
+          outputPath: '$(Build.ArtifactStagingDirectory)/packages'
+
+      # ---------------------------
+      # PUSH package to Octopus feed
+      # ---------------------------
+      - task: OctopusPush@4
+        displayName: "Push Package to Octopus"
+        inputs:
+          OctoConnectedServiceName: '$(octoServiceConnection)'   # ADO-Octopus
+          package: '$(Build.ArtifactStagingDirectory)/packages/$(packageId).*'
+
+# ============================================================
+# CD Stage → Create Release → Deploy to Dev
+# ============================================================
+- stage: CD
+  displayName: "Create Release & Deploy to Dev"
+  dependsOn: CI
+  jobs:
+  - job: ReleaseDeployer
+    displayName: "Create Release & Deploy in Octopus"
+    steps:
+
+      # ---------------------------
+      # CREATE RELEASE
+      # ---------------------------
+      - task: OctopusCreateRelease@4
+        displayName: "Create Octopus Release"
+        inputs:
+          OctoConnectedServiceName: '$(octoServiceConnection)'
+          project: '$(octoProject)'     # = Octopus-Project
+
+      # ---------------------------
+      # DEPLOY RELEASE TO DEV
+      # ---------------------------
+      - task: OctopusDeployRelease@4
+        displayName: "Deploy Release to Dev"
+        inputs:
+          OctoConnectedServiceName: '$(octoServiceConnection)'
+          project: '$(octoProject)'
+          deployToEnvironment: '$(octoEnvironmentDev)'   # = Dev
+          # Optional: uncomment to wait for full deployment
+          # waitForDeployment: true
