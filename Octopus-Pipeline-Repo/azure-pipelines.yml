@@ -37,13 +37,13 @@ stages:
         displayName: "Restore"
         inputs:
           command: 'restore'
-          projects: 'src/**/*.csproj'
+          projects: 'Octopus-Pipeline-Repo/**/*.csproj'
 
       - task: DotNetCoreCLI@2
         displayName: "Build"
         inputs:
           command: 'build'
-          projects: 'src/**/*.csproj'
+          projects: 'Octopus-Pipeline-Repo/**/*.csproj'
           arguments: '--configuration Release'
 
       - task: DotNetCoreCLI@2
